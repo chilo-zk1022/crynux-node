@@ -8,7 +8,11 @@ RUN yarn && yarn build
 
 FROM nvidia/cuda:13.0.3-cudnn-devel-ubuntu22.04 AS node-build-base
 
-RUN apt update && apt install python3.10 python3.10-venv python3.10-dev python3-pip curl build-essential libssl-dev libffi-dev ffmpeg libsm6 libxext6 -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+RUN apt update && apt install ca-certificates curl build-essential libssl-dev libffi-dev ffmpeg libsm6 libxext6 -y --no-install-recommends && \
+    mkdir -p /etc/apt/keyrings && \
+    curl -fsSL 'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xF23C5A6CF475977595C89F51BA6932366A755776' -o /etc/apt/keyrings/deadsnakes.asc && \
+    echo 'deb [signed-by=/etc/apt/keyrings/deadsnakes.asc] https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu jammy main' > /etc/apt/sources.list.d/deadsnakes.list && \
+    apt update && DEBIAN_FRONTEND=noninteractive apt install python3.14 python3.14-venv python3.14-dev -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
 FROM node-build-base AS builder1
 
@@ -18,7 +22,7 @@ ENV CGO_ENABLED="1"
 
 WORKDIR /app
 
-RUN python3 -m venv venv
+RUN python3.14 -m venv venv
 ENV PATH="/app/venv/bin:${PATH}"
 
 WORKDIR /app/crynux-node
@@ -34,7 +38,7 @@ RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir
 
 # Pinned crynux-node-base with worker heavy deps + Marlin.
 # After rebuilding base, replace the tag with the new short commit from GHCR.
-FROM ghcr.io/crynux-network/crynux-node-base:e5fb074 AS worker-venv
+FROM ghcr.io/crynux-network/crynux-node-base:13760b1 AS worker-venv
 
 ENV PATH="/app/venv/bin:${PATH}"
 
@@ -55,10 +59,13 @@ RUN pip install --no-cache-dir --no-deps .
 
 FROM nvidia/cuda:13.0.3-cudnn-runtime-ubuntu22.04 AS final
 
+COPY --from=node-build-base /etc/apt/keyrings/deadsnakes.asc /etc/apt/keyrings/
+COPY --from=node-build-base /etc/apt/sources.list.d/deadsnakes.list /etc/apt/sources.list.d/
+
 # gcc/g++: Triton JIT-compiles CudaUtils (and kernels) at first use; runtime image has no compiler by default.
-# python3.10-dev: finegrained-fp8 (TaskArgs quant_method fp8) compiles cuda_utils.c and needs Python.h.
+# python3.14-dev: finegrained-fp8 (TaskArgs quant_method fp8) compiles cuda_utils.c and needs Python.h.
 # curl/tar/OpenCL: WildRig pearlhash for dual mining in the same container.
-RUN apt update && apt install python3.10 python3.10-venv python3.10-dev ffmpeg libsm6 libxext6 gcc g++ ca-certificates curl tar ocl-icd-libopencl1 libgomp1 -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+RUN apt update && DEBIAN_FRONTEND=noninteractive apt install python3.14 python3.14-venv python3.14-dev ffmpeg libsm6 libxext6 gcc g++ ca-certificates curl tar ocl-icd-libopencl1 libgomp1 -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
 COPY build/data/ /app/
 COPY --from=builder1 /app/venv /app/venv

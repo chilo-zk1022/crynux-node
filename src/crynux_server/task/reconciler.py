@@ -297,7 +297,7 @@ class TaskReconciler(object):
         self, state: models.InferenceTaskState, task: models.RelayTask
     ):
         task_id = bytes(state.task_id_commitment)
-        task_id_hex = HexBytes(task_id).hex()
+        task_id_hex = HexBytes(task_id).to_0x_hex()
         deadline = self._task_deadline(task) + EXECUTION_DEADLINE_DELAY
         original_task_args = task.task_args
 
@@ -408,7 +408,7 @@ class TaskReconciler(object):
             )
         except Exception:
             _logger.exception(
-                "Failed to persist Task diagnostic for %s", HexBytes(task_id).hex()
+                "Failed to persist Task diagnostic for %s", HexBytes(task_id).to_0x_hex()
             )
 
     async def _capture_cancellation(
@@ -480,7 +480,7 @@ class TaskReconciler(object):
     ):
         task_id = bytes(state.task_id_commitment)
         task_dir = os.path.join(
-            self.config.task_config.output_dir, HexBytes(task_id).hex()
+            self.config.task_config.output_dir, HexBytes(task_id).to_0x_hex()
         )
         # When dual mining is enabled, wait until the controller stops Pearl
         # and opens the gate before any GPU work for this task.
@@ -490,7 +490,7 @@ class TaskReconciler(object):
             task.task_args, state.task_type
         )
         await self._download_auxiliary_models(
-            task_id_hex=HexBytes(task_id).hex(),
+            task_id_hex=HexBytes(task_id).to_0x_hex(),
             task=task,
             deadline=self._task_deadline(task),
         )
@@ -537,7 +537,7 @@ class TaskReconciler(object):
             _logger.warning(
                 "Task %s did not confirm its requested model cache identity, "
                 "the in-memory model is reported as empty",
-                HexBytes(task_id).hex(),
+                HexBytes(task_id).to_0x_hex(),
             )
         self.in_memory_model_tracker.set(in_memory_model, epoch)
         return files, b"".join(hashes), checkpoint, execution_dtype
@@ -584,7 +584,7 @@ class TaskReconciler(object):
             task_error=models.TaskError.ParametersValidationFailed,
             error_message=error_message,
         )
-        _logger.info(f"Reported the error of task {HexBytes(task_id).hex()}")
+        _logger.info(f"Reported the error of task {HexBytes(task_id).to_0x_hex()}")
 
     async def _submit_score(self, state: models.InferenceTaskState):
         task_id = bytes(state.task_id_commitment)
@@ -593,14 +593,14 @@ class TaskReconciler(object):
             score=state.score,
             execution_dtype=state.execution_dtype,
         )
-        _logger.info(f"Submitted the score of task {HexBytes(task_id).hex()}")
+        _logger.info(f"Submitted the score of task {HexBytes(task_id).to_0x_hex()}")
 
     async def _upload_result(self, state: models.InferenceTaskState):
         task_id = bytes(state.task_id_commitment)
         await self.relay.upload_task_result(task_id, state.files, state.checkpoint)
         state.result_uploaded = True
         await self.cache.dump(state)
-        _logger.info(f"Uploaded the result of task {HexBytes(task_id).hex()}")
+        _logger.info(f"Uploaded the result of task {HexBytes(task_id).to_0x_hex()}")
 
     # Persist the final status and release the task's local resources.
     # A closed task produces no further actions
@@ -626,6 +626,6 @@ class TaskReconciler(object):
         await self.cache.dump(state)
         self._execution_outcomes.pop(task_id, None)
         _logger.info(
-            f"Task {HexBytes(task_id).hex()} is closed locally "
+            f"Task {HexBytes(task_id).to_0x_hex()} is closed locally "
             f"with status {final_status.name}"
         )
